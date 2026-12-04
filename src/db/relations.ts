@@ -2,6 +2,8 @@
 import { relations } from "drizzle-orm/relations";
 import {
 	adminUsers,
+	authAccounts,
+	authSessions,
 	mediaAssets,
 	contentItems,
 	categories,
@@ -71,6 +73,9 @@ export const adminUsersRelations = relations(adminUsers, ({ many }) => ({
 	seoRedirects: many(seoRedirects),
 	auditLogs: many(auditLogs),
 	adminUserRoles: many(adminUserRoles),
+	// Authentication relations
+	authAccounts: many(authAccounts),
+	authSessions: many(authSessions),
 }));
 
 export const contentItemsRelations = relations(contentItems, ({ one, many }) => ({
@@ -412,3 +417,27 @@ export const priceListPublicationItemsRelations = relations(priceListPublication
 		references: [products.id]
 	}),
 }));
+
+// --------------------------------------------------
+// AUTHENTICATION RELATIONS
+// --------------------------------------------------
+
+export const authAccountsRelations = relations(
+  authAccounts,
+  ({ one }) => ({
+    adminUser: one(adminUsers, {
+      fields: [authAccounts.userId],
+      references: [adminUsers.id],
+    }),
+  })
+);
+
+export const authSessionsRelations = relations(
+  authSessions,
+  ({ one }) => ({
+    adminUser: one(adminUsers, {
+      fields: [authSessions.userId],
+      references: [adminUsers.id],
+    }),
+  })
+);

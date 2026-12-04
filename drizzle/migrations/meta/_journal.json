@@ -22,6 +22,27 @@
       "when": 1795789909014,
       "tag": "0002_fix-seo-redirect-guards",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796314940720,
+      "tag": "0003_auth-foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796387890779,
+      "tag": "0004_fix-navigation-parent-constraint",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796388893672,
+      "tag": "0005_auth-rate-limit",
+      "breakpoints": true
     }
   ]
 }
