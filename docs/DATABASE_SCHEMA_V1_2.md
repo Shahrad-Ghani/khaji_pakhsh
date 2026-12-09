@@ -45,6 +45,7 @@
 -   تفکیک داده کاتالوگ Category/Brand از محتوای صفحه آن‌ها؛
 -   به‌روزرسانی صفحه باز فقط با Refresh یا Navigation؛
 -   ایجاد گروهی کالا و به‌روزرسانی گروهی قیمت با دو Workflow مجزا؛
+-   تعیین واحد فروش مستقل برای هر ردیف در Product Create Import، با واحد پیش‌فرض Batch صرفاً به‌عنوان جایگزین؛
 -   حفظ Authentication، Session، SEO Guard، Audit و Migrationهای قبلی.
 
 ## 1.1 خارج از دامنه
@@ -809,7 +810,8 @@ products.is_active = TRUE
   `import_type`           TEXT          `price_update` یا `product_create`
   `default_category_id`   BIGINT NULL   دسته مشترک فایل ایجاد کالا
   `default_brand_id`      BIGINT NULL   برند مشترک فایل
-  `default_sale_unit`     TEXT NULL     واحد فروش مشترک فایل
+  `default_sale_unit`     TEXT NULL     واحد جایگزین فایل؛ فقط برای
+                                        ردیف‌هایی که واحد مستقل ندارند
 
 برای Batchهای موجود، Backfill:
 
@@ -821,10 +823,19 @@ import_type = price_update
 
 -   `price_update` فقط قیمت محصولات موجود را تغییر می‌دهد.
 -   `product_create` محصولات جدید ایجاد می‌کند.
--   در `product_create` دسته و واحد الزامی‌اند.
--   برند اختیاری است.
+-   در `product_create`، دسته مشترک Batch الزامی است.
+-   برند مشترک Batch اختیاری است.
+-   `default_sale_unit` اختیاری است و فقط نقش Fallback دارد؛ واحد هر ردیف
+    در فایل Excel بر آن اولویت دارد.
+-   اگر واحد ردیف خالی باشد، `default_sale_unit` استفاده می‌شود.
+-   اگر واحد ردیف و `default_sale_unit` هر دو خالی باشند، همان ردیف
+    Invalid می‌شود و Apply کل Batch مجاز نیست.
 -   فیلدهای Default برای `price_update` باید NULL باشند.
+-   تنظیمات Batch و مقدارهای پیش‌فرض پس از Validation تا زمان Apply
+    تغییرناپذیرند؛ هر تغییر نیازمند Validation مجدد است.
 -   نوع Batch پس از شروع Apply تغییرناپذیر است.
+-   مقدار خالی یا صرفاً شامل فاصله برای `default_sale_unit` باید به NULL
+    Normalize شود؛ در صورت وجود مقدار، مقدار Trim‌شده ذخیره شود.
 
 ## 12.2 جدول `price_import_rows`
 
@@ -836,12 +847,39 @@ import_type = price_update
   `raw_product_name`                TEXT NULL               نام Product در فایل
                                                             ایجاد
 
+  `raw_sale_unit`                   TEXT NULL               واحد فروش درج‌شده
+                                                            برای همین ردیف در Excel؛
+                                                            در صورت خالی بودن، از
+                                                            default_sale_unit در Batch
+                                                            استفاده می‌شود
+
   `current_amount_snapshot_toman`   BIGINT NULL             قیمت فعلی در لحظه
                                                             Validation
   ---------------------------------------------------------------------------------
 
 ساختار موجود Row برای Product Code، Product ID، Proposed Amount،
 Validation Status و Error حفظ می‌شود.
+
+قواعد `raw_sale_unit`:
+
+-   ستون `sale_unit` در فایل Excel مربوط به `product_create` وجود دارد؛
+    مقدار آن برای هر ردیف مستقل و اختیاری است.
+-   مقدار غیرخالی ردیف بر `price_import_batches.default_sale_unit`
+    اولویت دارد.
+-   مقدار خالی ردیف به معنی استفاده از واحد پیش‌فرض Batch است.
+-   مقدار خالی یا فقط شامل فاصله پس از Normalize به NULL تبدیل می‌شود.
+-   اگر واحد مؤثر پس از اعمال Fallback خالی باشد، ردیف Invalid است.
+-   مقدار مؤثر Trim‌شده در زمان Apply صریحاً در `products.sale_unit`
+    ذخیره می‌شود؛ نباید اجازه داد Default دیتابیس (`عدد`) فقدان واحد
+    معتبر در Import را پنهان کند.
+-   در `price_update`، `raw_sale_unit` باید NULL باشد و نقشی در تغییر
+    محصول یا قیمت ندارد.
+-   مقدار پیش‌فرض Batch پس از Validation ثابت می‌ماند تا Preview و Apply
+    دقیقاً از یک واحد مؤثر استفاده کنند.
+
+برای `raw_sale_unit` و `default_sale_unit`، Check Constraint جلوگیری از
+ذخیره رشته خالی/فقط فاصله در نظر گرفته شود؛ ورودی خالی در Service به NULL
+تبدیل می‌شود.
 
 ## 12.3 Workflow ایجاد گروهی Product
 
@@ -871,7 +909,10 @@ flowchart TD
 -   ایجاد Product و قیمت اولیه باید با Permissionهای لازم کنترل شود.
 -   نام مشابه فقط هشدار/نیازمند بررسی ایجاد می‌کند؛ Merge یا Update
     خودکار مجاز نیست.
--   دسته، برند و واحد مشترک Batch باید در Apply مجدداً اعتبارسنجی شوند.
+-   دسته و برند مشترک Batch و همچنین واحد مؤثر هر ردیف (واحد مستقل ردیف
+    با اولویت بر واحد پیش‌فرض Batch) باید در Apply مجدداً اعتبارسنجی شوند.
+-   در Preview، واحد نهایی هر ردیف باید به‌صورت واضح نمایش داده شود تا
+    اپراتور بتواند واحد مستقل یا واحد جایگزین‌شده از Batch را تشخیص دهد.
 
 ## 12.4 Workflow به‌روزرسانی گروهی Price
 
@@ -899,6 +940,15 @@ amount_toman
 ## 12.5 قواعد فایل
 
 -   فایل واقعی XLSX پذیرفته شود؛ CSV با پسوند XLSX معتبر نیست.
+-   در فایل `product_create` ستون `sale_unit` برای تعیین واحد مستقل هر
+    ردیف پشتیبانی شود؛ این ستون می‌تواند برای یک یا چند ردیف خالی باشد.
+-   واحد هر ردیف بر واحد پیش‌فرض Batch اولویت دارد؛ واحد پیش‌فرض فقط
+    جایگزین مقدار خالی است و نباید واحدهای مستقل ردیف‌ها را Override کند.
+-   اگر واحد ردیف و واحد پیش‌فرض هر دو خالی باشند، خطا باید در همان Row
+    گزارش شود و Apply به‌صورت All-or-Nothing متوقف بماند.
+-   Preview باید واحد مؤثر نهایی هر ردیف را پیش از Apply نشان دهد.
+-   در `price_update` ستون واحد فروش نادیده گرفته/پذیرفته نشود و هیچ
+    تغییری در `products.sale_unit` ایجاد نکند.
 -   فرمول و Macro اجرا نشوند.
 -   حجم و تعداد ردیف محدود شود.
 -   رقم فارسی/عربی و Separator طبق Rule مشخص Normalize شود.
@@ -1122,9 +1172,12 @@ Invalidate Content Cache
 5.  توسعه Indexهای `page_revision_media` برای ترتیب چند تصویر در یک
     Block.
 6.  افزودن `navigation_items.target_anchor`.
-7.  توسعه `price_import_batches`.
-8.  توسعه `price_import_rows`.
-9.  افزودن FK، Check، Unique و Indexهای موردنیاز.
+7.  توسعه `price_import_batches`؛ شامل `default_sale_unit` به‌عنوان
+    Fallback اختیاری برای واحد فروش ردیف‌های فاقد مقدار.
+8.  توسعه `price_import_rows`؛ شامل ستون nullable به نام
+    `raw_sale_unit` برای ثبت واحد مستقل هر ردیف Excel.
+9.  افزودن FK، Check، Unique و Indexهای موردنیاز؛ از جمله Checkهای
+    جلوگیری از ذخیره رشته خالی در واحدهای اختیاری.
 10. اضافه کردن Guardهای لازم برای Referential Integrity و Cycle
     Prevention، در صورت نیاز پس از بررسی Schema واقعی.
 
@@ -1230,7 +1283,8 @@ Migration ساختاری.
 
   AC-12                   Product Create Import   کد یکتا، Product
                                                   غیرفعال و قیمت اولیه
-                                                  اختیاری
+                                                  اختیاری؛ واحد مؤثر هر ردیف
+                                                  معتبر و ذخیره شود
 
   AC-13                   Price Update Import     Match دقیق Product Code
                                                   و Apply اتمیک
@@ -1283,6 +1337,16 @@ Migration ساختاری.
 
   AC-28                   Backup/Restore          دیتابیس و Media از
                                                   Backup بازیابی شوند
+
+  AC-29                   Product Create Unit     واحد مستقل هر ردیف بر
+                                                  واحد پیش‌فرض Batch اولویت
+                                                  داشته باشد؛ مقدار خالی
+                                                  ردیف از Default استفاده
+                                                  کند؛ خالی بودن هر دو خطا
+                                                  باشد؛ مقدار مؤثر در
+                                                  products.sale_unit ذخیره
+                                                  شود و در price_update
+                                                  تغییری ایجاد نکند
   -----------------------------------------------------------------------
 
 ------------------------------------------------------------------------
@@ -1449,7 +1513,8 @@ Pull، Merge یا Reset ابتدا وضعیت بررسی شود.
   Category/Brand Ownership      نهایی
   JSONB و Block Contract        نهایی در سطح معماری
   Price Table Filter Model      نهایی
-  Import Model                  نهایی در سطح معماری
+  Import Model                  نهایی در سطح معماری؛ واحد فروش مستقل
+                                هر ردیف با Fallback سطح Batch مشخص شد
   RBAC                          نهایی
   Publish و Revision Workflow   نهایی
   Migration Plan                تعریف‌شده
