@@ -18,6 +18,7 @@ import {
 	pages,
 	pageRevisions,
 	pageRevisionMedia,
+	pageRevisionPriceTableFilters,
 	navigationMenus,
 	navigationItems,
 	siteSettings,
@@ -112,6 +113,9 @@ export const categoriesRelations = relations(categories, ({ one, many }) => ({
 	priceLists: many(priceLists),
 	productCategories: many(productCategories),
 	categoryAttributes: many(categoryAttributes),
+	pageRevisions: many(pageRevisions),
+	priceTableFilters: many(pageRevisionPriceTableFilters),
+	defaultImportBatches: many(priceImportBatches),
 }));
 
 export const brandsRelations = relations(brands, ({ one, many }) => ({
@@ -125,6 +129,8 @@ export const brandsRelations = relations(brands, ({ one, many }) => ({
 	}),
 	products: many(products),
 	priceLists: many(priceLists),
+	priceTableFilters: many(pageRevisionPriceTableFilters),
+	defaultImportBatches: many(priceImportBatches),
 }));
 
 export const productsRelations = relations(products, ({ one, many }) => ({
@@ -169,6 +175,8 @@ export const priceImportBatchesRelations = relations(priceImportBatches, ({ one,
 		fields: [priceImportBatches.createdBy],
 		references: [adminUsers.id]
 	}),
+	defaultCategory: one(categories, { fields: [priceImportBatches.defaultCategoryId], references: [categories.id] }),
+	defaultBrand: one(brands, { fields: [priceImportBatches.defaultBrandId], references: [brands.id] }),
 	priceHistories: many(priceHistory),
 	priceImportRows: many(priceImportRows),
 }));
@@ -184,7 +192,8 @@ export const productPricesRelations = relations(productPrices, ({ one }) => ({
 	}),
 }));
 
-export const priceHistoryRelations = relations(priceHistory, ({ one }) => ({
+export const priceHistoryRelations = relations(priceHistory, ({ one, many }) => ({
+	snapshotRows: many(priceImportRows),
 	product: one(products, {
 		fields: [priceHistory.productId],
 		references: [products.id]
@@ -238,14 +247,19 @@ export const pagesRelations = relations(pages, ({ one, many }) => ({
 		fields: [pages.contentItemId, pages.contentType],
 		references: [contentItems.id, contentItems.contentType]
 	}),
-	pageRevisions: many(pageRevisions),
+	pageRevisions: many(pageRevisions, { relationName: "revision_page" }),
+	childRevisions: many(pageRevisions, { relationName: "revision_parent" }),
 }));
 
 export const pageRevisionsRelations = relations(pageRevisions, ({ one, many }) => ({
 	page: one(pages, {
 		fields: [pageRevisions.pageContentItemId],
-		references: [pages.contentItemId]
+		references: [pages.contentItemId],
+		relationName: "revision_page"
 	}),
+	parentPage: one(pages, { fields: [pageRevisions.parentContentItemId], references: [pages.contentItemId], relationName: "revision_parent" }),
+	category: one(categories, { fields: [pageRevisions.categoryId], references: [categories.id] }),
+	priceTableFilters: many(pageRevisionPriceTableFilters),
 	mediaAsset: one(mediaAssets, {
 		fields: [pageRevisions.ogImageMediaId],
 		references: [mediaAssets.id]
@@ -401,6 +415,7 @@ export const priceImportRowsRelations = relations(priceImportRows, ({ one }) => 
 		fields: [priceImportRows.batchId],
 		references: [priceImportBatches.id]
 	}),
+	currentPriceHistory: one(priceHistory, { fields: [priceImportRows.currentPriceHistoryId], references: [priceHistory.id] }),
 	product: one(products, {
 		fields: [priceImportRows.productId],
 		references: [products.id]
@@ -441,3 +456,9 @@ export const authSessionsRelations = relations(
     }),
   })
 );
+
+export const pageRevisionPriceTableFiltersRelations = relations(pageRevisionPriceTableFilters, ({ one }) => ({
+    revision: one(pageRevisions, { fields: [pageRevisionPriceTableFilters.revisionId], references: [pageRevisions.id] }),
+    category: one(categories, { fields: [pageRevisionPriceTableFilters.categoryId], references: [categories.id] }),
+    brand: one(brands, { fields: [pageRevisionPriceTableFilters.brandId], references: [brands.id] }),
+}));

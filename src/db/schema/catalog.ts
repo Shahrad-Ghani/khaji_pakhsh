@@ -89,11 +89,14 @@ export const products = pgTable("products", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	primaryCategoryId: bigint("primary_category_id", { mode: "number" }).notNull(),
 	saleUnit: text("sale_unit").default('عدد').notNull(),
+	isActive: boolean("is_active").default(false).notNull(),
 	shortDescription: text("short_description"),
 	description: text(),
 	createdAt: timestamp("created_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 	updatedAt: timestamp("updated_at", { withTimezone: true, mode: 'string' }).defaultNow().notNull(),
 }, (table) => [
+	index("products_active_primary_category_ix").on(table.primaryCategoryId).where(sql`is_active`),
+	index("products_active_brand_ix").on(table.brandId).where(sql`is_active`),
 	index("products_brand_ix").using("btree", table.brandId.asc().nullsLast()),
 	index("products_primary_category_ix").using("btree", table.primaryCategoryId.asc().nullsLast()),
 	foreignKey({

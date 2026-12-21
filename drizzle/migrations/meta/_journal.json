@@ -43,6 +43,41 @@
       "when": 1796388893672,
       "tag": "0005_auth-rate-limit",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796911672266,
+      "tag": "0006_dynamic-pricing-controlled-cms",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796911679563,
+      "tag": "0007_cms-pricing-rbac",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797175471673,
+      "tag": "0008_atomic-product-unit-price-history",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797175471674,
+      "tag": "0009_import-batch-guard-hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797175471675,
+      "tag": "0010_price-history-event-chain-guard",
+      "breakpoints": true
     }
   ]
 }

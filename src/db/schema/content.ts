@@ -36,6 +36,7 @@ export const contentItems = pgTable("content_items", {
 			name: "content_items_og_image_media_id_fkey"
 		}).onDelete("restrict"),
 	unique("content_items_type_pair_uq").on(table.id, table.contentType),
+	check("content_items_product_private_ck", sql`content_type <> 'product' OR status <> 'published'`),
 	check("content_items_type_ck", sql`content_type = ANY (ARRAY['page'::text, 'category'::text, 'brand'::text, 'product'::text, 'price_list'::text])`),
 	check("content_items_status_ck", sql`status = ANY (ARRAY['draft'::text, 'review'::text, 'published'::text, 'unpublished'::text, 'deleted'::text, 'redirected'::text])`),
 	check("content_items_slug_not_blank_ck", sql`(length(btrim(slug)) > 0) AND (slug = btrim(slug)) AND (POSITION(('/'::text) IN (slug)) = 0) AND (POSITION(('?'::text) IN (slug)) = 0) AND (POSITION(('#'::text) IN (slug)) = 0) AND (POSITION((' '::text) IN (slug)) = 0)`),

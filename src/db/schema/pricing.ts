@@ -14,6 +14,10 @@ export const priceImportBatches = pgTable("price_import_batches", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	createdBy: bigint("created_by", { mode: "number" }).notNull(),
 	status: text().default('uploaded').notNull(),
+	importType: text("import_type").default("price_update").notNull(),
+	defaultCategoryId: bigint("default_category_id", { mode: "number" }),
+	defaultBrandId: bigint("default_brand_id", { mode: "number" }),
+	defaultSaleUnit: text("default_sale_unit"),
 	totalRows: integer("total_rows").default(0).notNull(),
 	validRows: integer("valid_rows").default(0).notNull(),
 	errorRows: integer("error_rows").default(0).notNull(),
@@ -31,6 +35,13 @@ export const priceImportBatches = pgTable("price_import_batches", {
 			foreignColumns: [adminUsers.id],
 			name: "price_import_batches_created_by_fkey"
 		}).onDelete("restrict"),
+	index("price_batch_category_ix").on(table.defaultCategoryId),
+	index("price_batch_brand_ix").on(table.defaultBrandId),
+	foreignKey({ columns: [table.defaultCategoryId], foreignColumns: [categories.id], name: "price_import_batches_default_category_id_fkey" }).onDelete("restrict"),
+	foreignKey({ columns: [table.defaultBrandId], foreignColumns: [brands.id], name: "price_import_batches_default_brand_id_fkey" }).onDelete("restrict"),
+	check("price_batch_type_ck", sql`import_type IN ('price_update','product_create')`),
+	check("price_batch_defaults_ck", sql`(import_type='price_update' AND default_category_id IS NULL AND default_brand_id IS NULL AND default_sale_unit IS NULL) OR (import_type='product_create' AND default_category_id IS NOT NULL)`),
+	check("price_batch_unit_ck", sql`default_sale_unit IS NULL OR (default_sale_unit=btrim(default_sale_unit) AND default_sale_unit ~ '[^[:space:]]')`),
 	check("price_batch_status_ck", sql`status = ANY (ARRAY['uploaded'::text, 'validated'::text, 'applied'::text, 'rejected'::text, 'failed'::text])`),
 	check("price_batch_counts_ck", sql`(total_rows >= 0) AND (valid_rows >= 0) AND (error_rows >= 0)`),
 ]);
@@ -66,6 +77,11 @@ export const priceHistory = pgTable("price_history", {
 	oldAmountToman: bigint("old_amount_toman", { mode: "number" }),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	newAmountToman: bigint("new_amount_toman", { mode: "number" }),
+	oldSaleUnit: text("old_sale_unit").notNull(),
+	newSaleUnit: text("new_sale_unit").notNull(),
+	// Internal transaction identity used by DB guards to prove that the
+	// product, current price and history row are changed in one transaction.
+	changeTransactionId: bigint("change_transaction_id", { mode: "bigint" }).default(sql`txid_current()`).notNull(),
 	changeSource: text("change_source").notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	importBatchId: bigint("import_batch_id", { mode: "number" }),
@@ -91,7 +107,10 @@ export const priceHistory = pgTable("price_history", {
 		}).onDelete("restrict"),
 	check("price_history_old_positive_ck", sql`(old_amount_toman IS NULL) OR (old_amount_toman > 0)`),
 	check("price_history_new_positive_ck", sql`(new_amount_toman IS NULL) OR (new_amount_toman > 0)`),
-	check("price_history_changed_ck", sql`old_amount_toman IS DISTINCT FROM new_amount_toman`),
+	check("price_history_changed_ck", sql`old_amount_toman IS DISTINCT FROM new_amount_toman OR old_sale_unit IS DISTINCT FROM new_sale_unit`),
+	check("price_history_old_sale_unit_ck", sql`old_sale_unit = btrim(old_sale_unit) AND old_sale_unit ~ '[^[:space:]]'`),
+	check("price_history_new_sale_unit_ck", sql`new_sale_unit = btrim(new_sale_unit) AND new_sale_unit ~ '[^[:space:]]'`),
+	check("price_history_unit_change_requires_new_price_ck", sql`old_sale_unit = new_sale_unit OR new_amount_toman IS NOT NULL`),
 	check("price_history_source_ck", sql`change_source = ANY (ARRAY['manual'::text, 'excel'::text, 'rollback'::text, 'clear'::text])`),
 	check("price_history_batch_source_ck", sql`((change_source = 'excel'::text) AND (import_batch_id IS NOT NULL)) OR ((change_source <> 'excel'::text) AND (import_batch_id IS NULL))`),
 ]);
@@ -171,6 +190,11 @@ export const priceImportRows = pgTable("price_import_rows", {
 	batchId: bigint("batch_id", { mode: "number" }).notNull(),
 	rowNumber: integer("row_number").notNull(),
 	rawProductCode: text("raw_product_code").default("").notNull(),
+	rawProductName: text("raw_product_name"),
+	rawSaleUnit: text("raw_sale_unit"),
+	currentAmountSnapshotToman: bigint("current_amount_snapshot_toman", { mode: "number" }),
+	currentPriceHistoryId: bigint("current_price_history_id", { mode: "number" }),
+	currentSaleUnitSnapshot: text("current_sale_unit_snapshot"),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	productId: bigint("product_id", { mode: "number" }),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
@@ -192,6 +216,11 @@ export const priceImportRows = pgTable("price_import_rows", {
 			name: "price_import_rows_product_id_fkey"
 		}).onDelete("restrict"),
 	primaryKey({ columns: [table.batchId, table.rowNumber], name: "price_import_rows_pkey"}),
+	foreignKey({ columns: [table.currentPriceHistoryId], foreignColumns: [priceHistory.id], name: "price_import_rows_current_price_history_id_fkey" }).onDelete("restrict"),
+	index("price_import_rows_history_snapshot_ix").on(table.currentPriceHistoryId),
+	check("price_row_unit_ck", sql`raw_sale_unit IS NULL OR (raw_sale_unit=btrim(raw_sale_unit) AND raw_sale_unit ~ '[^[:space:]]')`),
+	check("price_row_current_amount_ck", sql`current_amount_snapshot_toman IS NULL OR current_amount_snapshot_toman>0`),
+	check("price_row_snapshot_unit_ck", sql`current_sale_unit_snapshot IS NULL OR (current_sale_unit_snapshot=btrim(current_sale_unit_snapshot) AND current_sale_unit_snapshot ~ '[^[:space:]]')`),
 	check("price_import_row_num_ck", sql`row_number > 0`),
 	check("price_import_amount_ck", sql`(proposed_amount_toman IS NULL) OR (proposed_amount_toman > 0)`),
 	check("price_import_row_status_ck", sql`validation_status = ANY (ARRAY['pending'::text, 'valid'::text, 'invalid'::text, 'duplicate'::text, 'applied'::text])`),
