@@ -93,7 +93,7 @@ export function readSheet(input:Buffer,mode:"product_create"|"price_update"){
  const output:{number:number;cells:string[]}[]=[];let last=0;
  for(const row of nodes(one(sh,"sheetData"),"row")){
   const number=Number(row.attrs.r);check(Number.isInteger(number)&&number>last&&number<=10000);last=number;
-  const cells=["","",""];const used=new Set<number>();
+  const cells=mode==="price_update"?["","","","",""]:["","",""];const used=new Set<number>();
   for(const c of nodes(row,"c")){
    check(!nodes(c,"f").length);
    const m=/^([A-Z]+)([1-9][0-9]*)$/.exec(c.attrs.r);check(m&&Number(m[2])===number);
@@ -105,14 +105,18 @@ export function readSheet(input:Buffer,mode:"product_create"|"price_update"){
    else if(c.attrs.t==="inlineStr")value=rich(one(c,"is"));
    else{check(!c.attrs.t||c.attrs.t==="n"||c.attrs.t==="str");value=raw;}
    check(value.length<=1000);
-   if(pos>= (mode==="product_create"?3:2)){check(!value.trim());continue;}
+   if(pos>= (mode==="product_create"?3:5)){check(!value.trim());continue;}
    cells[pos]=value.trim();
   }
   if(cells.some(Boolean))output.push({number,cells});
  }
  check(output.length>=2&&output.length<=MAX_ROWS+1&&output[0].number===1);
- const expected=mode==="product_create"?["product_name","amount_toman","sale_unit"]:["product_code","amount_toman",""];
- check(output[0].cells.every((v,i)=>v===expected[i]||(mode==="product_create"&&i===2&&!v)));
- return output.slice(1);
+ const expected=mode==="product_create"?["product_name","amount_toman","sale_unit"]:["product_code","amount_toman","","",""];
+ const enriched=mode==="price_update"&&output[0].cells.join("|")==="product_code|amount_toman|product_name|sale_unit|current_amount_toman";
+ check(enriched||output[0].cells.every((v,i)=>v===expected[i]||(mode==="product_create"&&i===2&&!v)));
+ if(mode==="price_update"&&!enriched)check(output.slice(1).every(r=>r.cells.slice(2).every(v=>!v)));
+ // Informational columns never affect product identity, unit, or price. Blank amount means skip only in the populated template.
+ const result=output.slice(1).filter(r=>!enriched||r.cells[1]!=="").map(r=>({...r,cells:r.cells.slice(0,3)}));
+ check(result.length>0);return result;
  }catch(e){if(e instanceof ServiceError)throw e;throw invalid();}
 }

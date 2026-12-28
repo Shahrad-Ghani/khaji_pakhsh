@@ -34,12 +34,12 @@ export function AdminShell({ groups, displayName, roles, children }: {
           </a>)}
         </div>)}
       </nav>
-      <div className={styles.sidebarBottom}><a href="/">مشاهده وب‌سایت عمومی <span aria-hidden="true">←</span></a></div>
+      <div className={styles.sidebarBottom}><a href="/" target="_blank" rel="noreferrer">مشاهده وب‌سایت عمومی <span aria-hidden="true">←</span></a></div>
     </aside>
     <div className={styles.main}>
       <header className={styles.topbar}>
         <button className={styles.hamburger} type="button" aria-label="باز کردن منو" aria-expanded={open} aria-controls="admin-sidebar" onClick={() => setOpen(!open)}>☰</button>
-        <div className={styles.crumb}>مدیریت سیستم <span>/</span> <b>{active?.label ?? "پنل مدیریت"}</b></div>
+        <div className={styles.crumb}>{groups.find(g=>g.items.some(i=>i.slug===active?.slug))?.label??"پنل مدیریت"} <span>/</span> <b>{active?.label ?? "پنل مدیریت"}</b></div>
         <div className={styles.search}>
           <span aria-hidden="true">⌕</span>
           <input aria-label="جست‌وجو در بخش‌های پنل" placeholder="جست‌وجو در پنل..." value={search} onChange={event => { setSearch(event.target.value); setSearchOpen(true); }} onFocus={() => setSearchOpen(true)} onBlur={event => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setSearchOpen(false); }} />

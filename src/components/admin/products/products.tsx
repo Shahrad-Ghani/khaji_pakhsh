@@ -1,4 +1,5 @@
 "use client";
+import {downloadFile} from "../common/download";
 import {useEffect,useRef,useState} from "react";
 import {create,edit,money,type Row} from "@/server/products/contracts";
 import {AdminErrorDialog} from "../common/admin-error-dialog";
@@ -72,8 +73,8 @@ function Form({row,a,close,done}:{row:Row|null;a:Access;close:()=>void;done:(m:s
  {error&&<AdminErrorDialog notice={{title:"ذخیره اطلاعات انجام نشد",message:error}} onDismiss={()=>{lastError.current=error;E("");if(field)form.current?.querySelector<HTMLElement>('[name="'+field+'"],[data-field="'+field+'"] button')?.focus();}}/>}
  </form>;
 }
-export function Products(a:Access & {children?:React.ReactNode}){
- const [data,D]=useState<Result>(),[q,Q]=useState(""),[term,T]=useState(""),[cat,C]=useState<Option|null>(null),[brand,B]=useState<Option|null>(null),[active,H]=useState(""),[priced,P]=useState(""),[page,G]=useState(1),[tick,R]=useState(0);
+export function Products(a:Access & {children?:React.ReactNode;initialActive?:string;initialPriced?:string}){
+ const [data,D]=useState<Result>(),[q,Q]=useState(""),[term,T]=useState(""),[cat,C]=useState<Option|null>(null),[brand,B]=useState<Option|null>(null),[active,H]=useState(a.initialActive==="yes"?"yes":""),[priced,P]=useState(a.initialPriced==="no"?"no":""),[page,G]=useState(1),[tick,R]=useState(0);
  const [editing,J]=useState<Row|null|undefined>(),[selected,L]=useState<Row[]>([]),[pending,Y]=useState<{items:Row[];active:boolean}>(),[busy,W]=useState(false),[error,E]=useState(""),[msg,M]=useState(""),[failed,Z]=useState(false);
  useEffect(()=>{const c=new AbortController();D(undefined);L([]);Z(false);
  const params=new URLSearchParams({q:term,page:String(page)});if(active)params.set("active",active);if(priced)params.set("priced",priced);if(cat)params.set("category",cat.id);if(brand)params.set("brand",brand.id);
@@ -82,6 +83,8 @@ export function Products(a:Access & {children?:React.ReactNode}){
  function done(m:string){J(undefined);M(m);R(x=>x+1);}
  async function apply(){if(!pending||busy)return;W(true);try{const result=await request<{count:number}>(api,"PUT",{active:pending.active,items:pending.items.map(({id,version})=>({id,version}))});done("وضعیت "+result.count.toLocaleString("fa-IR")+" کالا تغییر کرد.");}catch(e){E(e instanceof Failure?e.message:reasons.INTERNAL);}finally{W(false);Y(undefined);}}
  const canEdit=a.write&&a.categories;
+ async function exportData(format:"csv"|"xlsx"){const params=new URLSearchParams({q:term,format});if(active)params.set("active",active);if(priced)params.set("priced",priced);if(cat)params.set("category",cat.id);if(brand)params.set("brand",brand.id);W(true);try{await downloadFile(api+"/export?"+params,"khaji-products."+format);M("فایل فهرست محصولات دریافت شد.");}catch(e){E(e instanceof Error&&e.message==="VALIDATION_FAILED"?"تعداد محصولات بیش از ۱۰٬۰۰۰ است؛ فیلتر محدودتری انتخاب کنید.":"دریافت فایل انجام نشد.");}finally{W(false);}}
+
  return <div className={s.root}><div className={shell.pageHead}><h1>محصولات</h1>{canEdit&&editing===undefined&&<button className={shell.primaryButton} onClick={()=>{M("");J(null);}}>+ محصول جدید</button>}</div>
  {msg&&<p role="status" className={s.ok}>{msg}</p>}
  {editing===undefined&&a.children}
@@ -92,10 +95,11 @@ export function Products(a:Access & {children?:React.ReactNode}){
  {a.brands&&<Lookup kind="brands" fail={E} label="برند" value={brand} choose={o=>{B(o);G(1);}}/>}
  <label>وضعیت<select value={active} onChange={e=>{H(e.target.value);G(1);}}><option value="">همه</option><option value="yes">فعال</option><option value="no">غیرفعال</option></select></label>
  {(data?.prices||priced)&&<label>قیمت<select value={priced} onChange={e=>{P(e.target.value);G(1);}}><option value="">همه</option><option value="yes">دارای قیمت</option><option value="no">بدون قیمت</option></select></label>}</div>
+ <div className={s.line}><button disabled={busy} onClick={()=>exportData("csv")}>خروجی CSV محصولات و کدها</button><button disabled={busy} onClick={()=>exportData("xlsx")}>خروجی Excel</button>{a.write&&data?.items.length?<button onClick={()=>L(selected.length===data.items.length?[]:data.items)}>{selected.length===data.items.length?"لغو انتخاب همه":"انتخاب همه این صفحه"}</button>:null}</div>
  {selected.length>0&&<div className={s.line}>{selected.length.toLocaleString("fa-IR")} کالا<button onClick={()=>Y({items:selected,active:true})}>فعال‌سازی</button><button onClick={()=>Y({items:selected,active:false})}>غیرفعال‌سازی</button></div>}
  {pending&&<Confirm items={pending.items} active={pending.active} cancel={()=>Y(undefined)} apply={apply} busy={busy}/>}
  {failed?<p>دریافت فهرست انجام نشد. دوباره تازه‌سازی کنید.</p>:!data?<p>در حال دریافت…</p>:!data.items.length?<p>کالایی پیدا نشد.</p>:<div className={s.wrap}><table><thead><tr>{["کالا","دسته اصلی","برند","واحد","قیمت (تومان)","وضعیت","عملیات"].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>
- {data.items.map(r=><tr key={r.id}><td>{a.write&&<input type="checkbox" aria-label={"انتخاب "+r.code} checked={selected.some(x=>x.id===r.id)} onChange={e=>L(e.target.checked?[...selected,r]:selected.filter(x=>x.id!==r.id))}/>} <strong>{r.name}</strong><br/><bdi>{r.code}</bdi></td><td data-label="دسته">{r.categoryName}</td><td data-label="برند">{r.brandName??"—"}</td><td data-label="واحد">{r.unit}</td><td data-label="تومان">{data.prices?r.amount?format(r.amount):"استعلام قیمت":"محدود"}</td><td data-label="وضعیت"><span className={r.active?s.on:s.off}>{r.active?"فعال":"غیرفعال"}</span></td><td>{canEdit&&<button onClick={()=>{M("");J(r);window.scrollTo(0,0);}}>ویرایش</button>} {a.write&&<button onClick={()=>{Y({items:[r],active:!r.active});window.scrollTo(0,0);}}>{r.active?"غیرفعال کردن":"فعال کردن"}</button>}</td></tr>)}</tbody></table></div>}
+ {data.items.map(r=><tr key={r.id}><td>{a.write&&<input type="checkbox" aria-label={"انتخاب "+r.code} checked={selected.some(x=>x.id===r.id)} onChange={e=>L(e.target.checked?[...selected,r]:selected.filter(x=>x.id!==r.id))}/>} <strong>{r.name}</strong><br/><bdi>{r.code}</bdi> <button type="button" onClick={()=>navigator.clipboard.writeText(r.code).then(()=>M("کد کالا کپی شد.")).catch(()=>E("کپی کد انجام نشد."))}>کپی کد</button></td><td data-label="دسته">{r.categoryName}</td><td data-label="برند">{r.brandName??"—"}</td><td data-label="واحد">{r.unit}</td><td data-label="تومان">{data.prices?r.amount?format(r.amount):"استعلام قیمت":"محدود"}</td><td data-label="وضعیت"><span className={r.active?s.on:s.off}>{r.active?"فعال":"غیرفعال"}</span></td><td>{canEdit&&<button onClick={()=>{M("");J(r);window.scrollTo(0,0);}}>ویرایش</button>} {a.write&&<button onClick={()=>{Y({items:[r],active:!r.active});window.scrollTo(0,0);}}>{r.active?"غیرفعال کردن":"فعال کردن"}</button>}</td></tr>)}</tbody></table></div>}
  <div className={s.line}><button disabled={page===1} onClick={()=>G(page-1)}>قبلی</button>صفحه {page.toLocaleString("fa-IR")}<button disabled={!data?.more} onClick={()=>G(page+1)}>بعدی</button></div></section>}
  {error&&<AdminErrorDialog notice={{title:"عملیات انجام نشد",message:error}} onDismiss={()=>E("")}/>}</div>;
 }

@@ -59,12 +59,24 @@ export async function editAlt(headers:Headers,v:{id:string;alt:string;previous:s
  return {value:{id:v.id},audit:[{entityType:"media",entityId:v.id,action:"media.alt",before:{alt:v.previous},after:{alt:v.alt}}]};
  });
 }
+async function usage(tx:Pick<typeof db,"execute">,id:string){
+ const rows=(await tx.execute(sql`SELECT 'نسخه‌های صفحات' label,count(*)::int count FROM page_revision_media WHERE media_id=${id}
+ UNION ALL SELECT 'تصویر اشتراک‌گذاری نسخه',count(*)::int FROM page_revisions WHERE og_image_media_id=${id}
+ UNION ALL SELECT 'تصویر اشتراک‌گذاری محتوا',count(*)::int FROM content_items WHERE og_image_media_id=${id}
+ UNION ALL SELECT 'دسته‌بندی',count(*)::int FROM categories WHERE hero_media_id=${id}
+ UNION ALL SELECT 'برند',count(*)::int FROM brands WHERE logo_media_id=${id}
+ UNION ALL SELECT 'محصول',count(*)::int FROM product_media WHERE media_id=${id}
+ UNION ALL SELECT 'تنظیمات سایت',count(*)::int FROM site_settings WHERE setting_key='site.profile' AND setting_value->>'logo'=${id}
+ UNION ALL SELECT 'فایل ورود گروهی',count(*)::int FROM price_import_batches WHERE source_file_media_id=${id}`)).rows;
+ return rows.filter(x=>Number(x.count)>0).map(x=>({label:String(x.label),count:Number(x.count)}));
+}
+export async function mediaUsage(headers:Headers,id:string){await authorizeAdminRead(headers,["media.read"]);return {items:await usage(db,id)};}
 export async function deleteMedia(headers:Headers,id:string,ctx:ApiContext){
  const result=await runAdminMutation(headers,["media.read","media.manage"],ctx,async tx=>{
  await tx.execute(sql`SELECT pg_advisory_xact_lock(20261210,1203)`);
  const r=(await tx.execute(sql`SELECT storage_key key FROM media_assets WHERE id=${id} AND mime_type LIKE 'image/%' FOR UPDATE`)).rows[0];
  if(!r||!validKey.test(String(r.key)))throw new ServiceError("NOT_FOUND");
- if((await tx.execute(sql`SELECT 1 FROM site_settings WHERE setting_key='site.profile' AND setting_value->>'logo'=${id}`)).rows.length)throw new ServiceError("CONFLICT");
+ if((await usage(tx,id)).length)throw new ServiceError("CONFLICT",[{path:"media",code:"media_used"}]);
  // FK constraints block deletion from all revisions, catalog, OG and other relations.
  await tx.execute(sql`DELETE FROM media_assets WHERE id=${id}`);
  return {value:{key:String(r.key)},audit:[{entityType:"media",entityId:id,action:"media.delete",before:{id}}]};
@@ -76,6 +88,9 @@ export async function deleteMedia(headers:Headers,id:string,ctx:ApiContext){
 export async function mediaBytes(headers:Headers,id:string){
  await authorizeAdminRead(headers,["media.read"]);
  const r=(await db.execute(sql`SELECT storage_key key,byte_size::text size,sha256_hex hash FROM media_assets WHERE id=${id} AND mime_type='image/webp'`)).rows[0];
+ return managedMediaBytes(r);
+}
+export async function managedMediaBytes(r: {key?:unknown;size?:unknown;hash?:unknown}|undefined){
  if(!r||!validKey.test(String(r.key)))throw new ServiceError("NOT_FOUND");
  const file=await filename(String(r.key));const st=await lstat(file).catch(()=>null);
  if(!st?.isFile()||st.size>max||String(st.size)!==r.size)throw new ServiceError("NOT_FOUND");

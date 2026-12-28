@@ -4,7 +4,7 @@ export type AdminSection = {
   label: string;
   icon: string;
   permission: string;
-  phase?: "P8" | "P9" | "later";
+  phase?: "P8" | "P9" | "P11" | "later";
 };
 export type AdminNavGroup = { label: string; items: readonly AdminSection[] };
 
@@ -27,12 +27,12 @@ export const adminGroups: readonly AdminNavGroup[] = [
     { slug: "media", label: "کتابخانه رسانه", icon: "▧", permission: "media.read", phase: "P9" },
     { slug: "navigation", label: "مدیریت منوها", icon: "☷", permission: "navigation.manage", phase: "P9" },
     { slug: "seo", label: "مدیریت سئو", icon: "◎", permission: "seo.manage", phase: "P9" },
-    { slug: "settings", label: "تنظیمات سایت", icon: "⚙", permission: "settings.manage", phase: "later" },
+    { slug: "settings", label: "تنظیمات سایت", icon: "⚙", permission: "settings.manage", phase: "P11" },
   ]},
   { label: "مدیریت سیستم", items: [
-    { slug: "users", label: "مدیران و دسترسی‌ها", icon: "♙", permission: "users.manage", phase: "later" },
-    { slug: "audit", label: "گزارش فعالیت‌ها", icon: "≋", permission: "audit.read", phase: "later" },
-    { slug: "backups", label: "پشتیبان‌گیری", icon: "◫", permission: "backups.manage", phase: "later" },
+    { slug: "users", label: "مدیران و دسترسی‌ها", icon: "♙", permission: "users.manage", phase: "P11" },
+    { slug: "audit", label: "گزارش فعالیت‌ها", icon: "≋", permission: "audit.read", phase: "P11" },
+    { slug: "backups", label: "پشتیبان‌گیری", icon: "◫", permission: "backups.manage", phase: "P11" },
   ]},
 ];
 export const sectionPath = (slug: string) => slug ? "/admin/" + slug : "/admin";

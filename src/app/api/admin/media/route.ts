@@ -1,10 +1,10 @@
 import {z} from "zod";
 import {runAdminApi,parseInput,readJsonBody} from "@/server/core/http";
 import {id,label,listQuery,upload} from "@/server/cms/contracts";
-import {addMedia,editAlt,deleteMedia,listMedia} from "@/server/cms/media";
+import {addMedia,editAlt,deleteMedia,listMedia,mediaUsage} from "@/server/cms/media";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
-export const GET=(r:Request)=>runAdminApi(r,async()=>{const q=parseInput(listQuery,Object.fromEntries(new URL(r.url).searchParams));return {data:await listMedia(r.headers,q.q,q.page)};});
+export const GET=(r:Request)=>runAdminApi(r,async()=>{const search=new URL(r.url).searchParams;if(search.has("usage"))return {data:await mediaUsage(r.headers,parseInput(id,search.get("usage")))};const q=parseInput(listQuery,Object.fromEntries(search));return {data:await listMedia(r.headers,q.q,q.page)};});
 export const POST=(r:Request)=>runAdminApi(r,async ctx=>({status:201,data:await addMedia(r.headers,parseInput(upload,await readJsonBody(r,7100000)),ctx)}));
 export const PATCH=(r:Request)=>runAdminApi(r,async ctx=>({data:await editAlt(r.headers,parseInput(z.strictObject({id,alt:label(350),previous:label(350)}),await readJsonBody(r)),ctx)}));
 export const DELETE=(r:Request)=>runAdminApi(r,async ctx=>({data:await deleteMedia(r.headers,parseInput(z.strictObject({id}),await readJsonBody(r)).id,ctx)}));

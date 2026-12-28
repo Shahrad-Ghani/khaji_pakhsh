@@ -37,7 +37,7 @@ async function checkNav(tx:Tx,item:z.infer<typeof navItem>,menuId:string,self:st
  if(item.parent){
  if(item.parent===self)throw new ServiceError("CONFLICT");
  const r=(await tx.execute(sql`WITH RECURSIVE a(id,parent_item_id,depth) AS (SELECT id,parent_item_id,1 FROM navigation_items WHERE id=${item.parent} AND menu_id=${menuId} UNION ALL SELECT n.id,n.parent_item_id,a.depth+1 FROM navigation_items n JOIN a ON n.id=a.parent_item_id WHERE n.menu_id=${menuId} AND a.depth<20) SELECT id::text,depth FROM a`)).rows;
- if(!r.length||r.some(x=>x.id===self)||r.length>=3)throw new ServiceError("CONFLICT");
+ if(!r.length||r.some(x=>x.id===self)||r.length>=3)throw new ServiceError("CONFLICT",[{path:"parent",code:"nav_parent"}]);
  if(self&&r.length+(await tx.execute(sql`WITH RECURSIVE d(id,depth) AS (SELECT id,1 FROM navigation_items WHERE id=${self} UNION ALL SELECT n.id,d.depth+1 FROM navigation_items n JOIN d ON n.parent_item_id=d.id WHERE d.depth<20) SELECT COALESCE(max(depth),1)::int depth FROM d`)).rows.map(x=>Number(x.depth))[0]>3)throw new ServiceError("CONFLICT");
  }
  if(item.target){const t=(await tx.execute(sql`SELECT c.status,p.page_type type FROM content_items c JOIN pages p ON p.content_item_id=c.id WHERE c.id=${item.target} FOR KEY SHARE OF c`)).rows[0];
@@ -50,7 +50,7 @@ export async function changeSite(headers:Headers,v:Action,ctx:ApiContext){
  return runAdminMutation<JsonValue>(headers,required,ctx,async(tx,actor)=>{
  await tx.execute(sql`SELECT pg_advisory_xact_lock(20261210,1203)`);
  if(v.action==="settings"){
-  const old=await profile(tx);if(old.version!==v.version)throw new ServiceError("CONFLICT");
+  const old=await profile(tx);if(old.version!==v.version)throw new ServiceError("CONFLICT",[{path:"version",code:"stale_version"}]);
   if(v.value.logo&&!(await tx.execute(sql`SELECT 1 FROM media_assets WHERE id=${v.value.logo} AND mime_type IN ('image/jpeg','image/png','image/webp','image/avif','image/gif') FOR KEY SHARE`)).rows.length)throw new ServiceError("CONFLICT");
   await tx.execute(sql`INSERT INTO site_settings(setting_key,setting_value,updated_by) VALUES('site.profile',${JSON.stringify(v.value)}::jsonb,${actor.userId}) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_by=excluded.updated_by,updated_at=now()`);
   return {value:{id:null},audit:[{entityType:"settings",action:"settings.update",before:old.value,after:v.value}]};
@@ -63,14 +63,23 @@ export async function changeSite(headers:Headers,v:Action,ctx:ApiContext){
   }
   if(v.source==="/"||v.source.toLowerCase()===v.target.toLowerCase())throw new ServiceError("VALIDATION_FAILED");
   const check=(await tx.execute(sql`SELECT EXISTS(SELECT 1 FROM content_items WHERE lower(canonical_path)=lower(${v.target}) AND status='published' AND content_type IN ('page','category','brand')) target,EXISTS(SELECT 1 FROM content_items WHERE lower(canonical_path)=lower(${v.source}) AND status<>'redirected') used,EXISTS(SELECT 1 FROM seo_redirects WHERE lower(source_path) IN (lower(${v.source}),lower(${v.target})) OR lower(target_path)=lower(${v.source})) blocked`)).rows[0];
-  if(!check.target||check.used||check.blocked)throw new ServiceError("CONFLICT");
+  if(!check.target||check.used||check.blocked)throw new ServiceError("CONFLICT",[{path:!check.target?"target":"source",code:!check.target?"target_unpublished":"redirect_collision"}]);
   const id=String((await tx.execute(sql`INSERT INTO seo_redirects(source_path,target_path,status_code,reason,created_by) VALUES(${v.source},${v.target},${v.code},${v.reason},${actor.userId}) RETURNING id::text`)).rows[0].id);
   return {value:{id},audit:[{entityType:"redirect",entityId:id,action:"seo.redirect.create",after:{source:v.source,target:v.target,code:v.code}}]};
  }
  await tx.execute(sql`SELECT pg_advisory_xact_lock(20261210,1202)`);
- const menu=v.action==="navDelete"?v.menu:v.item.menu,old=await nav(tx,menu);
- if(old.version!==v.version)throw new ServiceError("CONFLICT");
+ const menu=v.action==="navDelete"||v.action==="navMove"?v.menu:v.item.menu,old=await nav(tx,menu);
+ if(old.version!==v.version)throw new ServiceError("CONFLICT",[{path:"version",code:"stale_version"}]);
  const mid=String((await tx.execute(sql`INSERT INTO navigation_menus(code,label) VALUES(${menu},${menu==="header"?"منوی سربرگ":"منوی پابرگ"}) ON CONFLICT(code) DO UPDATE SET label=EXCLUDED.label RETURNING id::text`)).rows[0].id);
+ if(v.action==="navMove"){
+  const items=old.items as {id:string;parent:string|null;order:number}[];
+  const item=items.find(x=>x.id===v.id);if(!item)throw new ServiceError("NOT_FOUND");
+  const siblings=items.filter(x=>x.parent===item.parent),i=siblings.findIndex(x=>x.id===v.id),j=i+(v.direction==="up"?-1:1);
+  if(j<0||j>=siblings.length)throw new ServiceError("VALIDATION_FAILED");
+  const before=siblings.map(x=>x.id);[siblings[i],siblings[j]]=[siblings[j],siblings[i]];
+  for(let k=0;k<siblings.length;k++)await tx.execute(sql`UPDATE navigation_items SET sort_order=${k} WHERE id=${siblings[k].id} AND menu_id=${mid}`);
+  return {value:{id:v.id},audit:[{entityType:"navigation",entityId:v.id,action:"navigation.reorder",before:{order:before},after:{order:siblings.map(x=>x.id)}}]};
+ }
  if(v.action==="navDelete"){
   if((await tx.execute(sql`SELECT 1 FROM navigation_items WHERE parent_item_id=${v.id}`)).rows.length)throw new ServiceError("CONFLICT");
   const x=(await tx.execute(sql`DELETE FROM navigation_items WHERE menu_id=${mid} AND id=${v.id} RETURNING id::text`)).rows[0];if(!x)throw new ServiceError("NOT_FOUND");

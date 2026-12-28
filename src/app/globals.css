@@ -828,3 +828,23 @@ html{scroll-padding-top:168px}
 @media(prefers-reduced-motion:reduce){
  .category-brand-card,.category-brand-arrow,.category-brand-logo{transition:none!important}
 }
+
+/* P10: controlled CMS content; keep existing public template styles. */
+.public-block {display:contents}
+.public-rich {line-height:2;overflow-wrap:anywhere;padding-block:20px}
+.public-rich h2,.public-rich h3,.public-rich h4 {margin-block:1.2em .5em}
+.public-rich p {white-space:pre-line}
+.public-rich ul,.public-rich ol {padding-inline-start:1.5rem}
+.public-rich a {text-decoration:underline}
+.public-featured,.public-figure img {display:block;width:100%;height:auto;max-height:680px;object-fit:contain}
+.public-figure {margin-block:24px;text-align:center}
+.public-price-pages {display:flex;align-items:center;justify-content:center;gap:12px;padding:14px}
+.public-search-form {display:grid;gap:12px;margin-top:12px}
+.public-search-form input {padding:12px;border:1px solid #d5cfbe;border-radius:8px;width:100%;font:inherit}
+.public-nav-branch .public-nav-branch,.public-mobile-branch .public-mobile-branch,.public-footer-link .public-footer-link {padding-inline-start:12px}
+.public-footer-link a {display:block}
+.public-mobile-branch a {display:block}
+.public-footer-link {width:100%}
+
+.public-rich ul{list-style:disc}.public-rich ol{list-style:decimal}.p11-discovery{padding-block:32px}.p11-discovery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-block:16px}.p11-discovery-card{border:1px solid #e6e3db;border-radius:14px;overflow:hidden;background:white;display:block}.p11-discovery-card img{width:100%;height:160px;object-fit:cover}.p11-discovery-card>div{padding:16px}.p11-discovery-card p{color:#555;overflow-wrap:anywhere}.p11-discovery-card span{color:#796a32;font-weight:bold}
+.p11-content-table{overflow:auto;max-width:100%}.p11-content-table table{border-collapse:collapse;width:100%;min-width:320px}.p11-content-table :is(th,td){border:1px solid #e6e3db;padding:10px;text-align:right}.p11-content-table th{background:#f4f0e2}

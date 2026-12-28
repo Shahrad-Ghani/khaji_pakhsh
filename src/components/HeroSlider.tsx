@@ -4,65 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type TransitionEvent } from "react";
 import { Icon } from "@/components/Icon";
-import { SALES_TEL } from "@/content/site";
-
-const slides = [
-  {
-    id: "bulk",
-    image: "/images/hero/khaji-hero-products.webp",
-    overline: "خاجی پخش | فروش عمده تجهیزات برق",
-    title: "تأمین قطعات الکتریکی",
-    highlight: "به‌صورت عمده",
-    description:
-      "برای فروشگاه‌ها، پروژه‌های ساختمانی و خریداران عمده؛ با امکان بررسی کالا و استعلام قیمت و موجودی.",
-    primaryLabel: "استعلام قیمت و موجودی",
-    primaryHref: "/#price-lists",
-    secondaryLabel: "مشاهده دسته‌بندی‌ها",
-    secondaryHref: "/#categories",
-    tone: "light",
-    calendar: false,
-  },
-  {
-    id: "monday",
-    image: "/images/categories/wire-cable.webp",
-    overline: "خاجی پخش | پیشنهادهای ویژه خرید عمده",
-    title: "دوشنبه‌های ویژه",
-    highlight: "با قیمت خرید استثنایی",
-    description:
-      "فرصتی برای بررسی شرایط ویژه خرید عمده و مرور لیست قیمت محصولات.",
-    primaryLabel: "مشاهده لیست قیمت",
-    primaryHref: "/#price-lists",
-    secondaryLabel: "تماس با فروش",
-    secondaryHref: SALES_TEL,
-    tone: "special",
-    calendar: true,
-  },
-  {
-    id: "quality",
-    image: "/images/categories/circuit-protection.webp",
-    overline: "خاجی پخش | تأمین تجهیزات الکتریکی",
-    title: "تأمین قطعات الکتریکی",
-    highlight: "با بالاترین کیفیت",
-    description:
-      "برای تأمین نیاز پروژه‌ها و خرید عمده، با امکان بررسی گروه‌های مختلف کالای برق و برندها.",
-    primaryLabel: "مشاهده محصولات",
-    primaryHref: "/#categories",
-    secondaryLabel: "آشنایی با برندها",
-    secondaryHref: "/#brands",
-    tone: "light",
-    calendar: false,
-  },
-] as const;
-
-const extendedSlides = [
-  { slide: slides[slides.length - 1], key: "clone-last" },
-  ...slides.map((slide) => ({ slide, key: slide.id })),
-  { slide: slides[0], key: "clone-first" },
-];
-
+export type HeroSlide={id:string;image:string|null;alt:string;overline:string;title:string;highlight:string;description:string;primaryLabel:string;secondaryLabel:string;primaryHref:string;secondaryHref:string;tone:string;calendar:boolean};
 type Direction = -1 | 1;
 
-export function HeroSlider() {
+export function HeroSlider({slides,h1}:{slides:HeroSlide[];h1:string}) {
+  const extendedSlides=[{slide:slides[slides.length-1],key:"clone-last"},...slides.map(slide=>({slide,key:slide.id})),{slide:slides[0],key:"clone-first"}];
   const [activeIndex, setActiveIndex] = useState(0);
   const [trackPosition, setTrackPosition] = useState(1);
   const [isTransitionEnabled, setIsTransitionEnabled] = useState(true);
@@ -99,7 +45,7 @@ export function HeroSlider() {
     setIsAnimating(true);
     setActiveIndex((current) => (current + direction + slides.length) % slides.length);
     setTrackPosition((current) => current + direction);
-  }, []);
+  }, [slides.length]);
 
   const showPrevious = useCallback(() => move(-1), [move]);
   const showNext = useCallback(() => move(1), [move]);
@@ -208,15 +154,15 @@ export function HeroSlider() {
                 inert={!isCurrent}
               >
                 <div className={`hero-slider-art-layer ${slide.tone === "special" ? "is-special" : ""}`}>
-                  <Image
+                  {slide.image&&<Image
                     src={slide.image}
-                    alt=""
+                    alt={slide.alt}
                     fill
                     priority={slide.id === "bulk"}
                     loading="eager"
                     sizes="(max-width: 720px) 100vw, 54vw"
                     className="hero-slider-image"
-                  />
+                  />}
                   {slide.calendar && (
                     <div className="hero-slider-calendar">
                       <span className="hero-slider-calendar-rings" aria-hidden="true">
@@ -238,8 +184,8 @@ export function HeroSlider() {
                 <div className="hero-slider-copy">
                   <span className="hero-slider-overline">{slide.overline}</span>
                   <HeadingTag id={isCurrent ? "hero-title" : undefined}>
-                    {slide.title}
-                    <strong>{slide.highlight}</strong>
+                    {h1&&isCurrent?h1:slide.title}
+                    {!(h1&&isCurrent)&&<strong>{slide.highlight}</strong>}
                   </HeadingTag>
                   <span className="hero-slider-rule" aria-hidden="true" />
                   <p>{slide.description}</p>

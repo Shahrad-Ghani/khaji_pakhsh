@@ -9,8 +9,8 @@ export const requiredLabel=(max:number)=>label(max).refine(v=>v.length>0);
 export const https=z.string().max(2048).refine(v=>{try{const u=new URL(v);return /^https:\/\//i.test(v)&&u.protocol==="https:"&&!!u.hostname&&!u.username&&!u.password&&!/[\s\\]/u.test(v);}catch{return false;}});
 export const pathSchema=z.string().max(600).refine(v=>v==="/"||(/^\/[a-z0-9\u0621-\u063a\u0641-\u064a\u067e\u0686\u0698\u06a9\u06af\u06cc-]+(?:\/[a-z0-9\u0621-\u063a\u0641-\u064a\u067e\u0686\u0698\u06a9\u06af\u06cc-]+)*$/iu.test(v)&&!/^\/(?:admin|api|_next|internal|images|fonts|uploads|media)(?:\/|$)/i.test(v)));
 const link=z.union([https,pathSchema,z.literal("")]);
-export const run=z.strictObject({text:safe(2000),bold:z.boolean(),italic:z.boolean(),underline:z.boolean(),link});
-export const doc=z.array(z.strictObject({kind:z.enum(["p","h2","h3","h4","ul","ol"]),runs:z.array(run).min(1).max(15)})).max(35);
+export const run=z.strictObject({text:safe(2000),bold:z.boolean(),italic:z.boolean(),underline:z.boolean(),link,font:z.enum(["site","sans","serif","mono"]).optional(),size:z.enum(["small","normal","large","xlarge","display"]).optional(),color:z.enum(["default","black","gold","red","blue","green"]).optional()});
+export const doc=z.array(z.strictObject({kind:z.enum(["p","h2","h3","h4","ul","ol"]),runs:z.array(run).min(1).max(100),align:z.enum(["right","center","left","justify"]).optional(),direction:z.enum(["rtl","ltr"]).optional()})).max(150);
 export const placement=z.strictObject({mediaId:id,alt:label(350),decorative:z.boolean()}).refine(v=>v.decorative?v.alt==="":!!v.alt,{path:["alt"]});
 export const filter=z.strictObject({category:id.nullable(),brand:id.nullable(),descendants:z.boolean()}).refine(v=>!!v.category||!v.descendants);
 const key=z.string().regex(/^[a-z][a-z0-9_-]{0,80}$/);
@@ -24,14 +24,17 @@ const hero=z.strictObject({...base,type:z.literal("hero_slider"),slides:z.array(
 const cards=z.strictObject({...base,type:z.literal("category_brand_cards"),title:label(180),description:safe(1500),cards:z.array(z.strictObject({category:id.nullable(),brands:z.array(id.nullable()).length(6)})).length(8)});
 const why=z.strictObject({...base,type:z.literal("why_khaji"),title:label(180),description:safe(1500),items:z.array(pair).length(4)});
 const steps=z.strictObject({...base,type:z.literal("how_to_order"),title:label(180),description:safe(1500),items:z.array(pair).length(3)});
-const faqs=z.strictObject({...base,type:z.literal("faq"),title:label(180),items:z.array(faq).min(3).max(5)});
+const faqs=z.strictObject({...base,type:z.literal("faq"),title:label(180),items:z.array(faq).min(1).max(5)});
 const cta=z.strictObject({...base,type:z.literal("contact_cta"),title:label(180),description:safe(1500),button:label(100)});
 const pageHero=z.strictObject({...base,type:z.literal("page_hero"),lead:safe(2500),cta:label(100)});
 const editorial=z.strictObject({...base,type:z.literal("editorial"),title:label(180),document:doc});
 const video=z.strictObject({...base,type:z.literal("video"),title:label(180),aparatId:z.string().regex(/^[a-zA-Z0-9_-]{0,50}$/)});
 const related=z.strictObject({...base,type:z.literal("related_categories"),title:label(180),categories:z.array(id.nullable()).length(3)});
 const benefits=z.strictObject({...base,type:z.literal("contact_benefits"),title:label(180),items:z.array(pair).length(4)});
-export const block=z.discriminatedUnion("type",[text,image,price,hero,cards,why,steps,faqs,cta,pageHero,editorial,video,related,benefits]);
+const gallery=z.strictObject({...base,type:z.literal("gallery"),title:label(180),count:z.number().int().min(2).max(6)});
+const contentTable=z.strictObject({...base,type:z.literal("content_table"),title:label(180),headers:z.array(label(100)).min(2).max(6),rows:z.array(z.array(safe(350)).min(2).max(6)).min(1).max(25)}).refine(v=>v.rows.every(r=>r.length===v.headers.length));
+const linkCard=z.strictObject({...base,type:z.literal("link_card"),title:requiredLabel(180),description:safe(1000),href:z.union([https,pathSchema])});
+export const block=z.discriminatedUnion("type",[text,image,price,hero,cards,why,steps,faqs,cta,pageHero,editorial,video,related,benefits,gallery,contentTable,linkCard]);
 export type Block=z.infer<typeof block>;
 export const pageType=z.enum(["home","category","brand","contact","static","landing","article"]);
 export type PageType=z.infer<typeof pageType>;
@@ -64,7 +67,7 @@ export type Mutation=z.infer<typeof mutations>;
 const issue=(path:string,code:string)=>{throw new ServiceError("VALIDATION_FAILED",[{path,code}]);};
 export function mediaKeys(blocks:Block[]){
  const keys=new Set<string>(["featured"]);
- for(const b of blocks){if(b.type==="image"||b.type==="page_hero")keys.add(b.id);if(b.type==="hero_slider")for(let i=0;i<3;i++)keys.add(b.id+"-"+(i+1));}
+ for(const b of blocks){if(b.type==="image"||b.type==="page_hero")keys.add(b.id);if(b.type==="hero_slider")for(let i=0;i<3;i++)keys.add(b.id+"-"+(i+1));if(b.type==="gallery")for(let i=0;i<b.count;i++)keys.add(b.id+"-"+(i+1));}
  return keys;
 }
 export function validateLayout(type:PageType,b:Body, publishing=false){
@@ -72,7 +75,7 @@ export function validateLayout(type:PageType,b:Body, publishing=false){
  if(new Set(ids).size!==ids.length||ids.includes("featured"))issue("blocks","duplicate_block");
  const slots=fixed[type];
  if(slots){if(b.blocks.length!==slots.length||b.blocks.some((x,i)=>x.type!==slots[i]||x.id!==slots[i]))issue("blocks","fixed_template");}
- else if(b.blocks.some(x=>!["text","image","price_table"].includes(x.type)))issue("blocks","block_type");
+ else if(b.blocks.some(x=>!["text","image","price_table","video","faq","contact_cta","gallery","content_table","link_card"].includes(x.type)))issue("blocks","block_type");
  const allowed=mediaKeys(b.blocks);
  if(Object.keys(b.media).some(k=>!allowed.has(k)))issue("media","orphan_media");
  const filters=b.blocks.filter(x=>x.type==="price_table").map(x=>x.id);
@@ -85,7 +88,9 @@ export function validateLayout(type:PageType,b:Body, publishing=false){
    if(new Set(assigned).size!==assigned.length||x.cards.some(y=>new Set(y.brands.filter(Boolean)).size!==y.brands.filter(Boolean).length))issue("blocks","duplicate_cards");
    if(publishing&&x.cards.some(y=>!y.category||y.brands.some(k=>!k)))issue("blocks","home_cards_required");
   }
-  if(x.type==="faq"&&x.items.length!==(type==="home"?5:3))issue("blocks","fixed_count");
+  if(slots&&x.type==="faq"&&x.items.length!==(type==="home"?5:3))issue("blocks","fixed_count");
+  if(publishing&&x.type==="gallery"&&Array.from({length:x.count},(_,i)=>x.id+"-"+(i+1)).some(k=>!b.media[k]))issue("media","image_required");
+  if(publishing&&!slots&&x.type==="video"&&!x.aparatId)issue("blocks","video_required");
   if(publishing&&x.type==="image"&&!b.media[x.id])issue("media","image_required");
   if(x.type==="related_categories"&&new Set(x.categories.filter(Boolean)).size!==x.categories.filter(Boolean).length)issue("blocks","duplicate_related");
  }
@@ -112,6 +117,7 @@ export const siteActions=z.discriminatedUnion("action",[
  z.strictObject({action:z.literal("navCreate"),item:navItem,version:z.string()}),
  z.strictObject({action:z.literal("navUpdate"),id,item:navItem,version:z.string()}),
  z.strictObject({action:z.literal("navDelete"),id,menu:menuCode,version:z.string()}),
+ z.strictObject({action:z.literal("navMove"),id,menu:menuCode,direction:z.enum(["up","down"]),version:z.string()}),
  z.strictObject({action:z.literal("redirectCreate"),source:pathSchema,target:pathSchema,code:z.union([z.literal(301),z.literal(308)]),reason:label(400)}),
  z.strictObject({action:z.literal("redirectDelete"),id}),
  z.strictObject({action:z.literal("settings"),value:setting,version:z.string()})

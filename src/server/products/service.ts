@@ -106,3 +106,14 @@ export function toggle(headers:Headers,v:z.infer<typeof status>,ctx:ApiContext){
   return {value:{count:events.length},audit:events as [AuditEvent,...AuditEvent[]]};
  });
 }
+export async function exportRows(headers:Headers,q:z.infer<typeof query>,limit:number,offset:number,requirePrices:boolean){
+ const user=await authorizeAdminRead(headers,requirePrices?["products.read","prices.read"]:["products.read"]);
+ const prices=user.permissions.includes("prices.read");if(q.priced&&!prices)throw new ServiceError("FORBIDDEN");
+ const rows=await db.execute(sql`${projection} WHERE (strpos(lower(p.name),lower(${q.q}))>0 OR strpos(lower(p.product_code),lower(${q.q}))>0)
+ ${q.category?sql`AND (p.primary_category_id=${q.category} OR EXISTS(SELECT 1 FROM product_categories pc WHERE pc.product_id=p.id AND pc.category_id=${q.category}))`:sql``}
+ ${q.brand?sql`AND p.brand_id=${q.brand}`:sql``}
+ ${q.active?sql`AND p.is_active=${q.active==="yes"}`:sql``}
+ ${q.priced?sql`AND (pp.product_id IS NOT NULL)=${q.priced==="yes"}`:sql``}
+ ORDER BY p.id DESC LIMIT ${limit+1} OFFSET ${offset}`);
+ return {items:rows.rows.slice(0,limit).map(r=>dto(r,prices)),more:rows.rows.length>limit,prices};
+}
